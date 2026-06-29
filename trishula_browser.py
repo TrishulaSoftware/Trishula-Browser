@@ -12,7 +12,7 @@ Usage:
     from trishula_browser import TrishulaBrowser
     with TrishulaBrowser() as browser:
         result = browser.scrape("https://x.com/search?q=github.com+model")
-        links  = browser.extract_links(result.html, pattern=r'github\.com/[\w.-]+/[\w.-]+')
+        links  = browser.extract_links(result.html, pattern=r'github\\.com/[\\w.-]+/[\\w.-]+')
 """
 
 import re

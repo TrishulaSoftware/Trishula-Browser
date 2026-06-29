@@ -1,0 +1,7 @@
+pyproject.toml
+trishula_browser.py
+trishula_browser.egg-info/PKG-INFO
+trishula_browser.egg-info/SOURCES.txt
+trishula_browser.egg-info/dependency_links.txt
+trishula_browser.egg-info/requires.txt
+trishula_browser.egg-info/top_level.txt
