@@ -217,10 +217,12 @@ class TrishulaBrowser:
     # ── Specialized: X Search ─────────────────────────────────────────────────
     def search_x(self, query: str, max_scrolls: int = 8, extract_pattern: Optional[str] = None) -> SearchResult:
         """
-        Search X (Twitter) and collect results.
-        Requires a valid X session state file.
-        extract_pattern: regex to apply to page HTML per scroll (e.g. GitHub URL pattern)
+        Search X (Twitter) and collect GitHub repo links.
+        Extracts from page innerText (visible text) to catch URLs
+        that X truncates in hrefs behind t.co redirects.
         """
+        import urllib.request
+
         encoded = query.replace(" ", "%20")
         url     = f"https://x.com/search?q={encoded}&src=typed_query&f=live"
 
@@ -229,19 +231,60 @@ class TrishulaBrowser:
             self._page.wait_for_selector('[data-testid="tweetText"]', timeout=12000)
         except:
             pass
-        self._page.wait_for_timeout(4000)
+        self._page.wait_for_timeout(5000)  # extra wait for tweet rendering
 
         found   = set()
-        pattern = extract_pattern or r'github\.com/([a-zA-Z0-9_.\-]+/[a-zA-Z0-9_.\-]+)'
+        # Match github.com/user/repo — allow longer repo names, stop at whitespace/quotes
+        gh_pattern = re.compile(
+            r'github\.com/([a-zA-Z0-9_.\-]{1,64}/[a-zA-Z0-9_.\-]{1,64})',
+            re.IGNORECASE
+        )
+        # Match t.co shortened links
+        tco_pattern = re.compile(r'https?://t\.co/[a-zA-Z0-9]+', re.IGNORECASE)
+
+        tco_to_resolve = set()
 
         for _ in range(max_scrolls):
+            # ── Pass 1: page HTML ─────────────────────────────────────────
             html    = self._page.content()
-            matches = re.findall(pattern, html, re.IGNORECASE)
-            for m in matches:
-                repo = f"https://github.com/{m}" if not m.startswith("http") else m
-                found.add(repo)
+            for m in gh_pattern.findall(html):
+                found.add(f"https://github.com/{m}")
+
+            # ── Pass 2: visible innerText (catches display URLs) ──────────
+            try:
+                text = self._page.evaluate("() => document.body.innerText")
+                for m in gh_pattern.findall(text):
+                    found.add(f"https://github.com/{m}")
+            except:
+                pass
+
+            # ── Pass 3: collect t.co links to resolve later ───────────────
+            for tco in tco_pattern.findall(html):
+                tco_to_resolve.add(tco)
+
             self._page.keyboard.press("End")
             self._page.wait_for_timeout(3000)
+
+        # ── Resolve t.co redirects → find hidden GitHub URLs ─────────────
+        for tco_url in list(tco_to_resolve)[:30]:  # cap at 30 to avoid slowdown
+            try:
+                req = urllib.request.Request(
+                    tco_url,
+                    headers={"User-Agent": self.user_agent}
+                )
+                # Don't follow — just get the Location header
+                import urllib.error
+                try:
+                    urllib.request.urlopen(req, timeout=4)
+                except urllib.error.HTTPError as e:
+                    if e.code in (301, 302, 303, 307, 308):
+                        loc = e.headers.get("Location", "")
+                        for m in gh_pattern.findall(loc):
+                            found.add(f"https://github.com/{m}")
+                except:
+                    pass
+            except:
+                pass
 
         return SearchResult(
             query=query,
@@ -249,6 +292,7 @@ class TrishulaBrowser:
             raw_html=self._page.content(),
             pages_scraped=max_scrolls,
         )
+
 
     # ── Specialized: GitHub Scan ──────────────────────────────────────────────
     def scan_profile(self, github_url: str) -> dict:
