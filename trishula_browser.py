@@ -71,7 +71,7 @@ class TrishulaBrowser:
     DEFAULT_STATE = str(Path(__file__).parent.parent / "scratch" / "x_auth_state.json")
     # Fallback state paths
     STATE_PATHS = [
-        r"C:\Users\trish\.gemini\antigravity\scratch\x_auth_state.json",
+        str(Path.home() / ".gemini" / "antigravity" / "scratch" / "x_auth_state.json"),
     ]
 
     def __init__(
